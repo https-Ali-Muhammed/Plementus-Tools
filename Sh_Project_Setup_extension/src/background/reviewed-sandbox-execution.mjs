@@ -61,7 +61,14 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
   const nativeRead = refReadProfile === NATIVE_REF_READ_CANDIDATE;
   let used=false;
   const wait = Number.isFinite(waitMs) ? Math.max(1,Math.min(2000,waitMs)) : 2000;
-  return Object.freeze({async run(message,sender) {
+  return Object.freeze({status(message,sender) {
+    if (!trusted(api,sender) || !exact(message,['type']) || message.type!=='REVIEWED_SANDBOX_STATUS')
+      return {state:'BLOCKED',reason:'INVALID_REQUEST'};
+    return typeof authorize==='function' && typeof readRefs==='function' && typeof ledger?.add==='function' &&
+      (refReadProfile===undefined || nativeRead)
+      ? {state:'CONFIGURED',reason:'AUTHORIZATION_REQUIRED_ON_START'}
+      : {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'};
+  },async run(message,sender) {
     let reserved=false, dispatched=false, clickConfirmed=false, postcondition='NOT_CHECKED', finished=false;
     const report=(state,reason)=>Object.freeze({state,reason,scope:REVIEWED_SCOPE,reserved,dispatched,clickConfirmed,postcondition});
     if (used) return report('BLOCKED','ALREADY_ATTEMPTED');

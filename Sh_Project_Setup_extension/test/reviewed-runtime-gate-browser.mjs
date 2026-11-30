@@ -26,6 +26,27 @@ try {
   await page.goto(`chrome-extension://${id}/src/popup/popup.html?workspace=1`,{timeout:10000});
   const send=m=>page.evaluate(message=>chrome.runtime.sendMessage(message),m);
   assert.deepEqual(await send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
+  assert.deepEqual(await send({type:'REVIEWED_SANDBOX_STATUS'}),
+    {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'});
+  assert.equal(await page.locator('#reviewed-execution-panel').isHidden(),true);
+  await page.locator('#customer-name').fill('Disposable test');
+  await page.locator('#subscription').selectOption('customer');
+  await page.locator('#subscription-reference').fill('synthetic-reference');
+  await page.locator('#continue').click();
+  await page.locator('#github-organization').fill('https-Ali-Muhammed');
+  await page.locator('#repository-mode').selectOption('existing');
+  await page.locator('#repository').fill('plementus-mvp-sandbox');
+  await page.locator('#continue').click();
+  await page.locator('#production').fill('main');
+  await page.locator('#staging').fill('plementus-mvp-test01');
+  await page.locator('#continue').click();
+  await page.locator('#prepare').click();
+  await page.locator('#workspace-branch-acknowledgment').check();
+  await page.locator('#workspace-branch-review').click();
+  await page.locator('#reviewed-execution-panel').waitFor({state:'visible'});
+  assert.match(await page.locator('#reviewed-execution-panel').textContent(),/072833552870034a3772d58a4ff552868fb1eeab/);
+  assert.match(await page.locator('#reviewed-execution-state').textContent(),/BLOCKED/);
+  assert.equal(await page.locator('#reviewed-execution-start').isDisabled(),true);
   const inspect=()=>worker.evaluate(async()=>({databases:(await indexedDB.databases()).map(d=>d.name),session:await chrome.storage.session.get(null)}));
   const before=await inspect();
   assert.ok(!before.databases.includes('plementus-reviewed-sandbox-execution-v1'));

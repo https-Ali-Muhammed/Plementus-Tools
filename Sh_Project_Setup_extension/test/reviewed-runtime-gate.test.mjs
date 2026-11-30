@@ -86,3 +86,20 @@ test('installed ordinary route cannot admit a new preparation after a durable re
   blocked(await f.send(request),'TRUSTED_SERVICES_UNAVAILABLE');
   assert.deepEqual(f.effects,[]);
 });
+
+test('installed worker reports reviewed control unavailable without touching provider or ledger',async t=>{
+  const f=await boot(t), before=[...f.sessionCalls];
+  assert.deepEqual(await f.send({type:'REVIEWED_SANDBOX_STATUS'}),
+    {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'});
+  assert.deepEqual(f.effects,[]);
+  assert.deepEqual(f.sessionCalls,before);
+});
+
+test('reviewed control status rejects forged scope and non-workspace senders',async t=>{
+  const f=await boot(t);
+  assert.deepEqual(await f.send({type:'REVIEWED_SANDBOX_STATUS',authorization:true}),
+    {state:'BLOCKED',reason:'INVALID_REQUEST'});
+  assert.deepEqual(await f.send({type:'REVIEWED_SANDBOX_STATUS'},{...sender,url:`${origin}/src/popup/popup.html`}),
+    {state:'BLOCKED',reason:'INVALID_REQUEST'});
+  assert.deepEqual(f.effects,[]);
+});

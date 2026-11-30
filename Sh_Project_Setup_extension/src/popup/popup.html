@@ -217,6 +217,16 @@
         <button id="workspace-branch-start" type="button" disabled>Start sandbox preparation</button>
         <p id="workspace-branch-state" role="status" aria-live="polite" aria-atomic="true">NOT_CONFIGURED</p>
       </section>
+      <section id="reviewed-execution-panel" aria-labelledby="reviewed-execution-heading" hidden>
+        <h2 id="reviewed-execution-heading">Reviewed sandbox branch creation</h2>
+        <p>One automatic Create new branch submission in the disposable sandbox. Source main must match SHA <strong id="reviewed-execution-sha"></strong>. The worker checks authorization and Git refs before any submission. An uncertain result is never retried automatically.</p>
+        <label for="reviewed-execution-confirm">
+          <input id="reviewed-execution-confirm" type="checkbox">
+          I confirm this exact one-attempt branch creation.
+        </label>
+        <button id="reviewed-execution-start" type="button" disabled>Start one reviewed creation attempt</button>
+        <p id="reviewed-execution-state" role="status" aria-live="polite" aria-atomic="true">BLOCKED</p>
+      </section>
       <section id="simulation-panel" aria-labelledby="simulation-heading" hidden>
         <p class="simulation-label">SIMULATION · LOCAL DEMONSTRATION</p>
         <h2 id="simulation-heading">Setup timeline</h2>

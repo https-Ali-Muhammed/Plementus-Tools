@@ -5,6 +5,7 @@ import { readGithubPage, validateGithubPageResult, sameGithubTab } from "./githu
 import { createHandoff, handoffKey, consumeHandoff } from "./observation-handoff.mjs";
 import { validateSandboxBranchRequest, matchesSandboxBranchesTab, prepareNativeBranchForm } from "./sandbox-branch-assistant.mjs";
 import { reviewWorkspaceBranch } from "./workspace-branch-navigation.mjs";
+import { createReviewedExecutionControl, REVIEWED_SCOPE } from "./reviewed-execution-control.mjs";
 
 const workspaceLaunch = document.querySelector("#workspace-launch");
 const workspaceMode = new URL(location.href).searchParams.get("workspace") === "1";
@@ -666,6 +667,35 @@ let workspaceBranchOperationId = null;
 let workspaceBranchBusy = false;
 let workspaceBranchAttempted = false;
 let workspacePermissionAtReview = null;
+const reviewedPanel = document.querySelector("#reviewed-execution-panel");
+const reviewedConfirm = document.querySelector("#reviewed-execution-confirm");
+const reviewedStart = document.querySelector("#reviewed-execution-start");
+const reviewedState = document.querySelector("#reviewed-execution-state");
+document.querySelector("#reviewed-execution-sha").textContent = REVIEWED_SCOPE.sourceSha;
+let reviewedView = {visible:false,ready:false,attempted:false};
+const reviewedControl = createReviewedExecutionControl({
+  send: message => chrome.runtime.sendMessage(message),
+  isCurrent: review => matchesWorkspaceBranch(review) && !workspaceBranchAttempted,
+  render: view => {
+    reviewedView = view;
+    reviewedPanel.hidden = !view.visible;
+    reviewedState.textContent = `${view.state}: ${view.detail}`;
+    reviewedConfirm.disabled = view.attempted;
+    if (!view.visible) reviewedConfirm.checked = false;
+    reviewedStart.disabled = !view.ready || !reviewedConfirm.checked || view.attempted;
+  },
+  onStart: () => {
+    workspaceBranchStart.disabled = true;
+    workspaceBranchReviewButton.disabled = true;
+    workspaceBranchAck.disabled = true;
+  },
+});
+reviewedConfirm.addEventListener("change", () => {
+  reviewedStart.disabled = !reviewedView.ready || !reviewedConfirm.checked || reviewedView.attempted;
+});
+reviewedStart.addEventListener("click", () => void reviewedControl.start(reviewedConfirm.checked));
+form.addEventListener("input", () => reviewedControl.invalidate());
+form.addEventListener("change", () => reviewedControl.invalidate());
 
 function currentWorkspaceBranch() {
   return reviewWorkspaceBranch({
@@ -688,6 +718,7 @@ function matchesWorkspaceBranch(review) {
 
 workspaceBranchAck.addEventListener("change", () => {
   if (workspaceBranchAttempted) return;
+  reviewedControl.invalidate();
   workspaceBranchReview = null;
   workspacePermissionAtReview = null;
   workspaceBranchPreview.hidden = true;
@@ -740,10 +771,12 @@ workspaceBranchReviewButton.addEventListener("click", async () => {
       ? "GitHub-origin access was already available at review."
       : "Start will request optional access to https://github.com/* (all GitHub HTTPS paths).";
     workspaceBranchStart.disabled = false;
+    await reviewedControl.inspect(review);
   }
 });
 workspaceBranchStart.addEventListener("click", async () => {
   if (workspaceBranchBusy || workspaceBranchAttempted) return;
+  reviewedControl.invalidate();
   const review = workspaceBranchReview;
   if (!matchesWorkspaceBranch(review)) {
     workspaceBranchReview = null;

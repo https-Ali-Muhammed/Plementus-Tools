@@ -31,6 +31,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ok:false, reason:"READ_UNAVAILABLE"}));
     return true;
   }
+  if (message?.type === "REVIEWED_SANDBOX_STATUS") {
+    sendResponse(reviewedExecution.status(message, sender));
+    return true;
+  }
   if (message?.type === "REVIEWED_SANDBOX_CREATE") {
     void reviewedExecution.run(message, sender).then(sendResponse, () =>
       sendResponse({ state: "BLOCKED", reason: "RUNTIME_UNAVAILABLE", reserved: false,
