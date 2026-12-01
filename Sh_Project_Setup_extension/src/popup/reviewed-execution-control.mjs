@@ -58,7 +58,7 @@ export function createReviewedExecutionControl({send,isCurrent,render,onStart}) 
       show('REFS_MATCHED','Exact Git refs matched after dispatch. Independent external review remains required.');
     else if(exactScope(response?.scope)&&response.state==='BLOCKED'&&response.dispatched===false&&response.clickConfirmed===false)
       show('BLOCKED',response.reserved===false&&PRE_RESERVATION.has(response.reason)?`Stopped before any reservation (${response.reason}); nothing was recorded. Reload the workspace to review again.`:
-        'Worker stopped before dispatch. Do not retry; review the recorded attempt.');
+        `Worker stopped before dispatch (${response.reason}). Do not retry; review the recorded attempt.`);
     else show('OUTCOME_UNKNOWN','Outcome unconfirmed. Reconcile independently; do not retry.');
   }
   return Object.freeze({inspect,invalidate,start});

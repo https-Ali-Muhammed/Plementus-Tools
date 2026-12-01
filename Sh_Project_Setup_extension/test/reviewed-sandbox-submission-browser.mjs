@@ -4,7 +4,7 @@ import { reviewedSandboxBranchButton } from '../src/github/reviewed-sandbox-subm
 
 // Offline DOM contract only: no provider navigation, login, permissions, or ref writes.
 const repository = 'https-Ali-Muhammed/plementus-mvp-sandbox';
-const name = 'plementus-mvp-test01';
+const name = 'plementus-mvp-test02';
 const url = `https://github.com/${repository}/branches`;
 const html = `<dialog open><h2>Create a branch</h2>
   <label for="name">New branch name</label><input id="name" type="text" value="${name}">

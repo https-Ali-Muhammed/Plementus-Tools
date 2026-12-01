@@ -1,6 +1,8 @@
 // Dedicated reviewed-sandbox database, separate from ordinary session storage.
 // No delete or overwrite operation. IndexedDB unique primary keys serialize competing inserts.
-const dbName='plementus-reviewed-sandbox-execution-v1';
+// One database per approved scope (suffix = REVIEWED_SCOPE.newBranch, pinned by a test): each scope gets exactly
+// one attempt; earlier scopes' records are kept untouched. Self-contained: a browser test evaluates this source.
+const dbName='plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02';
 const storeName='attempt';
 const allowed=new Set(['reservation','dispatch','outcome']);
 export function createReviewedAttemptLedger(indexedDB){

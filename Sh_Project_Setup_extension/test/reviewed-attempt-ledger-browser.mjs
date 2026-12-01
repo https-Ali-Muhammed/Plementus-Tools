@@ -39,7 +39,7 @@ async function page() {
 const add = (p, key, value) => p.evaluate(({ key, value }) => window.fixtureLedger.add(key, value), { key, value });
 async function read(p) {
   return p.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('plementus-reviewed-sandbox-execution-v1', 1);
+    const request = indexedDB.open('plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02', 1);
     request.onerror = () => reject(Error('Read-only open failed'));
     request.onupgradeneeded = () => request.transaction.abort();
     request.onsuccess = () => {
@@ -57,7 +57,7 @@ try {
   await start();
   const p = await page(), q = await page();
   assert.equal(await p.evaluate(()=>window.fixtureLedger.hasCheckpoint()),false);
-  assert.equal(await p.evaluate(async()=> (await indexedDB.databases()).some(d=>d.name==='plementus-reviewed-sandbox-execution-v1')),false);
+  assert.equal(await p.evaluate(async()=> (await indexedDB.databases()).some(d=>d.name==='plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02')),false);
   const results = await Promise.all([add(p, 'reservation', a), add(q, 'reservation', b)]);
   assert.equal(results.filter(x => x === true).length, 1);
   assert.equal(results.filter(x => x === false).length, 1);

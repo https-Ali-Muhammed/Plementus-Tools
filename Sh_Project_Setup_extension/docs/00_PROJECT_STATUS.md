@@ -1,8 +1,21 @@
 # Project status
 
+## Current: functional MVP milestone matrix — 2026-12-01 (Africa/Cairo)
+
+The earlier "3/6" counter was informal and is superseded. Milestones are owner-defined (2026-12-01). Accepted phase counts are unchanged (57/72, 11/20). **Accepted MVP milestones: 0/6 have a milestone-level acceptance record.** The table reports implementation and evidence only.
+
+| Milestone | Implementation | Strongest evidence | Live-verified | Remaining |
+|---|---|---|---|---|
+| M1 Setup wizard, validation, workflow review | Complete (popup and workspace) | Phases 02–03 accepted; full Node suite | Real unpacked extension (02.03; Brave 2026-12-01) | Milestone acceptance |
+| M2 GitHub repository selection, navigation, branch preparation | Complete for operator-entered repository; discovery is fixture-only | Browser tests; live run 2026-12-01 navigated, opened the native dialog and entered the name; live DOM read matched the contract | Navigation and preparation: yes. Discovery: no (GitHub auth D-04/B-02 open) | Acceptance; discovery needs an auth decision |
+| M3 Automatic branch creation + independent verification | Complete; post-claim read retry fixed; per-scope ledger | 3,166/3,166 Node; 6 browser tests; end-to-end host-file fixture | **Yes**: AMEND-02 run 2026-12-01 created `plementus-mvp-test02` at `0728335…`, REFS_MATCHED, independently verified (AMEND-01 run: NO_WRITE) | Milestone acceptance |
+| M4 Odoo.sh project, repository link, Production | Fixture adapters only (`src/odoo-sh/*`), not wired to UI/worker | Phases 13/15 fixture tests | No | Live Odoo.sh access, observed DOM contract, Phase 18 authorization |
+| M5 Utilities, Production modules, Staging/Test | Fixture adapters only (`src/github/utilities-plan`, `src/odoo-sh/utilities-modules…`, `staging…`, `src/customer-odoo/*`) | Phases 11/12/15/16 fixture tests | No | As M4, plus utility repo access and deploy-key handoff decisions |
+| M6 URLs, Plementus Database INFO, native Connect Live/Test | Fixture adapters only (`src/plementus/*`) | Phase 16 fixture tests | No | Real Plementus contract and access, Phase 19 authorization |
+
 ## Current: F04.05.03 automatic sandbox branch creation — 2026-12-01 (Africa/Cairo)
 
-**TECHNICALLY COMPLETE IN FIXTURES; NOT ACTIVATED. Production NO_GO.** Official progress unchanged (owner-supplied): 57/72 micro-phases, 11/20 parent phases, 3/6 functional MVP milestones; automatic branch creation checkpoints 9/12 (not yet stated in earlier docs). Current task F04.05.03. The reviewed coordinator, durable ledger, operation gate, native ref reader, native authority read, installer upgrade path and popup control are implemented and verified with fixtures and isolated browsers. The shipped build has `ACTIVATION = null`, so no authority record can enable a write. The only remaining blocker is the owner's decision on the branch-specific amendment (draft F04.05.03-AMEND-01). Details and evidence: [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md). Sections below are historical.
+**TECHNICALLY COMPLETE IN FIXTURES. Live attempt under owner amendment F04.05.03-AMEND-01 on 2026-12-01: stopped before dispatch, NO branch created (verified). ACTIVATION restored to null. Production NO_GO.** Official progress unchanged (owner-supplied): 57/72 micro-phases, 11/20 parent phases, 3/6 functional MVP milestones; automatic branch creation checkpoints 9/12 (not yet stated in earlier docs). Current task F04.05.03. The reviewed coordinator, durable ledger, operation gate, native ref reader, native authority read, installer upgrade path and popup control are implemented and verified with fixtures and isolated browsers. The shipped build has `ACTIVATION = null`, so no authority record can enable a write. The amendment's single attempt is consumed; a further attempt needs a new owner decision. Details and evidence: [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md). Sections below are historical.
 
 ## Current BF-09 disposable observer — 2026-11-04 (Africa/Cairo)
 

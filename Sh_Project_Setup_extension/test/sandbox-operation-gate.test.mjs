@@ -78,13 +78,13 @@ test('gate refuses concurrent acquisition and stale release cannot unlock newer 
 test('ledger admission read does not create absent database; inventory failure blocks',async()=>{
   const ledger=createReviewedAttemptLedger({databases:async()=>[],open(){throw Error('must not open');}});
   assert.equal(await ledger.hasCheckpoint(),false);
-  for(const entries of [null,[{name:'plementus-reviewed-sandbox-execution-v1',version:2}]]){
+  for(const entries of [null,[{name:'plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02',version:2}]]){
     await assert.rejects(createReviewedAttemptLedger({databases:async()=>entries}).hasCheckpoint());
   }
 });
 test('ledger admission read waits for readonly transaction completion, counts any checkpoint',async()=>{
   let tx,req,closed=0;const db={close(){closed++;},transaction(store,mode){assert.equal(store,'attempt');assert.equal(mode,'readonly');return tx={objectStore(){return{count(){return req={};}}}};}};
-  const ledger=createReviewedAttemptLedger({databases:async()=>[{name:'plementus-reviewed-sandbox-execution-v1',version:1}],open(){const r={result:db};queueMicrotask(()=>r.onsuccess());return r;}});
+  const ledger=createReviewedAttemptLedger({databases:async()=>[{name:'plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02',version:1}],open(){const r={result:db};queueMicrotask(()=>r.onsuccess());return r;}});
   for(const count of [0,1,3]){let settled=false;const p=ledger.hasCheckpoint().then(v=>{settled=true;return v;});await new Promise(r=>setImmediate(r));req.result=count;assert.equal(settled,false);tx.oncomplete();assert.equal(await p,count>0);}
   const failure=ledger.hasCheckpoint();await new Promise(r=>setImmediate(r));tx.onabort();await assert.rejects(failure);assert.equal(closed,4);
 });

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ACTIVATION, activated } from '../src/background/reviewed-sandbox-execution.mjs';
+// Exact next gate for the shipped build: NOT_ACTIVATED, or (no grants here) the permission/authority gate.
+const live=activated(ACTIVATION,undefined,Date.now());
 
 // Import the real installed entry point, not a test-only router. Every Chrome
 // provider and ledger call is a tripwire; only ordinary session reads are allowed.
@@ -20,7 +23,7 @@ async function boot(t, { checkpoint = false } = {}) {
     tabs:{create:fail('tabs.create'),get:fail('tabs.get')},scripting:{executeScript:fail('script')}};
   Object.defineProperty(globalThis,'chrome',{value:chrome,writable:true,configurable:true});
   const idb=checkpoint?{
-    databases:async()=>[{name:'plementus-reviewed-sandbox-execution-v1',version:1}],
+    databases:async()=>[{name:'plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02',version:1}],
     open:()=>{const db={close(){},transaction(store,mode){
       assert.equal(mode,'readonly');const tx={objectStore(){return {count(){return {result:1};}}}};
       queueMicrotask(()=>tx.oncomplete());return tx;
@@ -50,7 +53,7 @@ function blocked(result,reason){
 
 test('installed worker routes exact reviewed request and fails closed without a native authority record',async t=>{
   const f=await boot(t),before=f.sessionCalls.length;
-  blocked(await f.send(request),'NOT_ACTIVATED');
+  blocked(await f.send(request),live?'INDEPENDENT_APPROVAL_UNAVAILABLE':'NOT_ACTIVATED');
   assert.deepEqual(f.effects,[]);assert.ok(f.sessionCalls.slice(before).every(c=>c.startsWith('get:')));
 });
 test('installed worker refuses caller-supplied authority, refs, target, or bypass fields',async t=>{
@@ -67,7 +70,7 @@ test('installed worker refuses content scripts, subframes, incognito and non-wor
 });
 test('concurrent gated requests never reserve an attempt or change preparation state',async t=>{
   const f=await boot(t);
-  for(const result of await Promise.all(Array.from({length:10},()=>f.send(request))))assert.ok(['NOT_ACTIVATED'].includes(result.reason)),blocked(result,result.reason);
+  for(const result of await Promise.all(Array.from({length:10},()=>f.send(request))))assert.ok((live?['INDEPENDENT_APPROVAL_UNAVAILABLE','OPERATION_CONFLICT','ALREADY_ATTEMPTED']:['NOT_ACTIVATED']).includes(result.reason)),blocked(result,result.reason);
   assert.deepEqual(await f.send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
   assert.deepEqual(f.effects,[]);
 });
@@ -84,14 +87,14 @@ test('installed ordinary route cannot admit a new preparation after a durable re
   const start={type:'SANDBOX_PREPARATION_START',operationId:'123e4567-e89b-42d3-a456-426614174000',repository:'fixture-owner/disposable-repo',sourceBranch:'main',newBranch:'plementus-mvp-check',acknowledged:true};
   assert.deepEqual(await f.send(start),{ok:false,reason:'OPERATION_CONFLICT'});
   assert.deepEqual(await f.send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
-  blocked(await f.send(request),'NOT_ACTIVATED');
+  blocked(await f.send(request),live?'OPERATION_CONFLICT':'NOT_ACTIVATED');
   assert.deepEqual(f.effects,[]);
 });
 
 test('installed worker reports reviewed control unavailable without touching provider or ledger',async t=>{
   const f=await boot(t), before=[...f.sessionCalls];
   assert.deepEqual(await f.send({type:'REVIEWED_SANDBOX_STATUS'}),
-    {state:'BLOCKED',reason:'NOT_ACTIVATED'});
+    {state:'BLOCKED',reason:live?'PERMISSION_REQUIRED':'NOT_ACTIVATED'});
   assert.deepEqual(f.effects,[]);
   assert.deepEqual(f.sessionCalls,before);
 });

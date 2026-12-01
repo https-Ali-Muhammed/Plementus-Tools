@@ -4,9 +4,10 @@
 
 | Item | State | Required to close |
 |---|---|---|
-| Independent security review for the one sandbox branch write | **OPEN / OWNER DECISION** | Owner signs draft amendment F04.05.03-AMEND-01 (below in the [assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md#draft-owner-amendment-f040503-amend-01--pending)) **or** designates an independent human reviewer; then a reviewed code change sets `ACTIVATION`. |
+| Independent security review for the one sandbox branch write | **CLOSED for one attempt** by owner amendment F04.05.03-AMEND-01 (approved 2026-12-01, expired 23:59); attempt consumed | Owner signs draft amendment F04.05.03-AMEND-01 (below in the [assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md#draft-owner-amendment-f040503-amend-01--pending)) **or** designates an independent human reviewer; then a reviewed code change sets `ACTIVATION`. |
 | Technical implementation | CLOSED in fixtures | — |
-| Live outcome | NOT RUN | One authorized attempt, independently verified; never retried if uncertain. |
+| Live outcome | AMEND-01: NO_WRITE (root cause fixed). **AMEND-02: `plementus-mvp-test02` created, REFS_MATCHED, independently verified** | CLOSED for the sandbox. Any further or customer branch write needs its own approval. |
+| M4–M6 live work | **BLOCKED / EXTERNAL** | Odoo.sh and Plementus access, observed live page contracts, and Phase 18/19 authorizations. |
 
 Production NO_GO and all unrelated security gates (SEC-01, Phase 09.03 repository creation, GitHub authentication D-04/B-02) are unchanged. Sections below are historical.
 

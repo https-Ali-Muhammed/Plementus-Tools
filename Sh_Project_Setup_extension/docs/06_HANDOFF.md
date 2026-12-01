@@ -2,7 +2,7 @@
 
 ## Current handoff: F04.05.03 — 2026-12-01 (Africa/Cairo)
 
-Branch `feature/sh-project-setup-extension-clean`, base HEAD `2622ec14`; changes uncommitted pending final review. Read the [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md) first: it holds the implementation summary, test evidence, the draft amendment and the exact activation and execution steps. Next action is the owner decision; after that: set `ACTIVATION`, refresh installer pins, rerun tests, upgrade the host, execute once. Sections below are historical.
+Branch `feature/sh-project-setup-extension-clean`, base HEAD `2622ec14`; changes uncommitted pending final review. Read the [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md) first: it holds the implementation summary, test evidence, the draft amendment and the exact activation and execution steps. The amendment was approved and its one live attempt ran on 2026-12-01: it stopped before dispatch and created no branch (verified). `ACTIVATION` is null again; authority revoked; host synced. The root cause (one transient post-claim ref read) is fixed in fixtures; see the assessment. The milestone matrix is at the top of [project status](00_PROJECT_STATUS.md). AMEND-02 then created `plementus-mvp-test02` (REFS_MATCHED, independently verified); `ACTIVATION` is null again. Next: M3 acceptance, then M4–M6 decisions in [blockers](05_BLOCKERS_AND_DECISIONS.md). Sections below are historical.
 
 ## Current handoff: BF-09 partial disposable observer — 2026-11-04 (Africa/Cairo)
 

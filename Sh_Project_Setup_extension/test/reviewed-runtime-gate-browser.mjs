@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { ACTIVATION, activated } from '../src/background/reviewed-sandbox-execution.mjs';
+// Exact next gate for the shipped build: NOT_ACTIVATED, or (no grants in this profile) the permission/authority gate.
+const live=activated(ACTIVATION,undefined,Date.now());
 
 // Disposable empty profile, actual unpacked worker, no GitHub navigation or
 // account reuse. This tests the blocked installed path, not live dispatch.
@@ -27,7 +30,7 @@ try {
   const send=m=>page.evaluate(message=>chrome.runtime.sendMessage(message),m);
   assert.deepEqual(await send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
   assert.deepEqual(await send({type:'REVIEWED_SANDBOX_STATUS'}),
-    {state:'BLOCKED',reason:'NOT_ACTIVATED'});
+    {state:'BLOCKED',reason:live?'PERMISSION_REQUIRED':'NOT_ACTIVATED'});
   assert.equal(await page.locator('#reviewed-execution-panel').isHidden(),true);
   await page.locator('#customer-name').fill('Disposable test');
   await page.locator('#subscription').selectOption('customer');
@@ -38,7 +41,7 @@ try {
   await page.locator('#repository').fill('plementus-mvp-sandbox');
   await page.locator('#continue').click();
   await page.locator('#production').fill('main');
-  await page.locator('#staging').fill('plementus-mvp-test01');
+  await page.locator('#staging').fill('plementus-mvp-test02');
   await page.locator('#continue').click();
   await page.locator('#prepare').click();
   await page.locator('#workspace-branch-acknowledgment').check();
@@ -49,7 +52,7 @@ try {
   assert.equal(await page.locator('#reviewed-execution-start').isDisabled(),true);
   const inspect=()=>worker.evaluate(async()=>({databases:(await indexedDB.databases()).map(d=>d.name),session:await chrome.storage.session.get(null)}));
   const before=await inspect();
-  assert.ok(!before.databases.includes('plementus-reviewed-sandbox-execution-v1'));
+  assert.ok(!before.databases.includes('plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02'));
   const request={type:'REVIEWED_SANDBOX_CREATE',acknowledged:true};
   const check=(result,reason)=>{
     assert.equal(result.state,'BLOCKED');assert.equal(result.reason,reason);
@@ -62,9 +65,9 @@ try {
   const popup=await context.newPage();
   await popup.goto(`chrome-extension://${id}/src/popup/popup.html`,{timeout:10000});
   check(await popup.evaluate(m=>chrome.runtime.sendMessage(m),request),'INVALID_REQUEST');
-  check(await send(request),'NOT_ACTIVATED');
+  check(await send(request),live?'INDEPENDENT_APPROVAL_UNAVAILABLE':'NOT_ACTIVATED');
   for(const result of await page.evaluate(message=>Promise.all(Array.from({length:10},()=>chrome.runtime.sendMessage(message))),request))
-    check(result,['NOT_ACTIVATED'].includes(result.reason)?result.reason:'unexpected');
+    check(result,(live?['INDEPENDENT_APPROVAL_UNAVAILABLE','OPERATION_CONFLICT','ALREADY_ATTEMPTED']:['NOT_ACTIVATED']).includes(result.reason)?result.reason:'unexpected');
   assert.deepEqual(await inspect(),before);
   assert.deepEqual(await send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
   assert.ok(context.pages().every(p=>!/^https?:/.test(p.url())));

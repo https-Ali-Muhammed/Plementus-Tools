@@ -6,8 +6,8 @@ import { reviewedSandboxBranchButton } from '../github/reviewed-sandbox-submissi
 // authority read. Neither the workspace, DOM, nor a stored approval string is authority.
 export const REVIEWED_SCOPE = Object.freeze({
   repository: 'https-Ali-Muhammed/plementus-mvp-sandbox', sourceBranch: 'main',
-  newBranch: 'plementus-mvp-test01', sourceSha: '072833552870034a3772d58a4ff552868fb1eeab',
-  approvalReference: 'F04.05-SANDBOX-APPROVAL-01', effect: 'CREATE_BRANCH', maxAttempts: 1,
+  newBranch: 'plementus-mvp-test02', sourceSha: '072833552870034a3772d58a4ff552868fb1eeab',
+  approvalReference: 'F04.05-SANDBOX-APPROVAL-02', effect: 'CREATE_BRANCH', maxAttempts: 1,
 });
 const url = `https://github.com/${REVIEWED_SCOPE.repository}/branches`;
 const args = [REVIEWED_SCOPE.repository, REVIEWED_SCOPE.sourceBranch, REVIEWED_SCOPE.newBranch];
@@ -20,6 +20,7 @@ export const NATIVE_REF_READ_CANDIDATE = 'native-read-candidate-v1';
 // Explicit activation, changed only by a reviewed code change after a recorded owner
 // decision. null = not activated: no authority record (OS-user trust) can enable a write.
 // Shape: {reference, reviewer, expiresAt}; an authority record must name both exactly.
+// F04.05.03-AMEND-02 (owner-approved, expires 2026-12-01 23:59 Africa/Cairo) used for its one attempt: REFS_MATCHED; restored to null.
 export const ACTIVATION = null;
 export function activated(activation, value, now) {
   return !!activation && Number.isSafeInteger(activation.expiresAt) && now < activation.expiresAt &&
@@ -58,7 +59,7 @@ function snapshotMatches(value, after, now, maxAge=2000) {
       value.complete !== true || !Number.isSafeInteger(value.observedAt) || value.observedAt > now || now-value.observedAt > maxAge ||
       !Array.isArray(value.heads) || value.heads.length !== (after ? 2 : 1)) return false;
   const expected = new Set(['refs/heads/main']);
-  if (after) expected.add('refs/heads/plementus-mvp-test01');
+  if (after) expected.add(`refs/heads/${REVIEWED_SCOPE.newBranch}`);
   return value.heads.every(h=>exact(h,['ref','sha']) && h.sha === REVIEWED_SCOPE.sourceSha && expected.delete(h.ref)) && expected.size === 0;
 }
 
@@ -104,7 +105,7 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
     const remaining=()=>deadline-performance.now();
     let approval;
     const current=()=>!finished && remaining()>0 && !!approval && Date.now()<approval.expiresAt && activated(activation,approval,Date.now());
-    let reservationTried=false;
+    let reservationTried=false, readMissing=false;
     async function bounded(call, limit=wait) {
       const ms=Math.min(limit,remaining()); if(ms<=0)return timeout;
       let timer;
@@ -114,6 +115,7 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
     async function readSnapshot(after){
       const started=Date.now(), tick=performance.now();
       const value=await bounded(()=>readRefs(REVIEWED_SCOPE.repository),nativeRead?NATIVE_READ_WAIT_MS:wait);
+      readMissing=value===timeout||value==null;
       const receivedAt=Date.now(), checkedAt=performance.now();
       if(nativeRead && (!Number.isSafeInteger(started)||!Number.isSafeInteger(receivedAt)||receivedAt<started||
         receivedAt-started>=NATIVE_READ_WAIT_MS||!Number.isFinite(checkedAt-tick)||checkedAt<tick||checkedAt-tick>=NATIVE_READ_WAIT_MS||
@@ -208,9 +210,15 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
       if(await bounded(()=>ledger.add('dispatch',claim))!==true)return report('BLOCKED','DISPATCH_CLAIM_UNCONFIRMED');
       // Fresh provider reads and approval checks after the durable claim. All
       // asynchronous checks precede the document-bound synchronous DOM guard.
-      if(!await stillAuthorized())return report('BLOCKED','POST_CLAIM_REVALIDATION_FAILED');
-      const preDispatchProof=await readSnapshot(false);
-      if(!preDispatchProof||!await context()||!current()||!freshSnapshot(preDispatchProof))return report('BLOCKED','POST_CLAIM_REVALIDATION_FAILED');
+      // After the claim every stop is recorded durably (insert-only), so the reason survives the worker.
+      const blockAfterClaim=async reason=>{await bounded(()=>ledger.add('outcome',Object.freeze({...claim,state:'BLOCKED',reason,clickConfirmed:false,postcondition:'NOT_CHECKED'})));return report('BLOCKED',reason);};
+      if(!await stillAuthorized())return blockAfterClaim('POST_CLAIM_REVALIDATION_FAILED');
+      // Read-only retries only when no snapshot arrived (live `git ls-remote` occasionally exceeds the reader's 5 s
+      // limit: F04.05.03 live attempt). A received snapshot showing a different state is never retried.
+      // Keep half the verification reserve for click, postcondition and outcome.
+      let preDispatchProof=await readSnapshot(false);
+      for(let retry=0;retry<2&&!preDispatchProof&&readMissing&&current()&&remaining()>POST_DISPATCH_RESERVE_MS/2;retry++)preDispatchProof=await readSnapshot(false);
+      if(!preDispatchProof||!await context()||!current()||!freshSnapshot(preDispatchProof))return blockAfterClaim('POST_CLAIM_REVALIDATION_FAILED');
       const epoch=Date.now()+Math.floor(Math.min(wait,remaining(),approval.expiresAt-Date.now()));
       let click;
       try{click=await bounded(()=>{
@@ -218,7 +226,7 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
         dispatched=true;
         return api.scripting.executeScript({target,func:reviewedSandboxBranchButton,args:[...args,epoch,'dispatch']});
       });}catch{/* provider outcome unknown */}
-      if(!dispatched)return report('BLOCKED','DEADLINE_EXPIRED');
+      if(!dispatched)return blockAfterClaim('DEADLINE_EXPIRED');
       clickConfirmed=resultFor(click)==='CLICK_DISPATCHED';
       try{
         let matched=await refs(true);

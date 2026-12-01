@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createReviewedExecutionControl } from '../src/popup/reviewed-execution-control.mjs';
 
 const review={repository:'https-Ali-Muhammed/plementus-mvp-sandbox',sourceBranch:'main',
-  newBranch:'plementus-mvp-test01',destination:'https://github.com/https-Ali-Muhammed/plementus-mvp-sandbox/branches'};
+  newBranch:'plementus-mvp-test02',destination:'https://github.com/https-Ali-Muhammed/plementus-mvp-sandbox/branches'};
 function fixture(send){
   let current=review, started=0;
   const renders=[];

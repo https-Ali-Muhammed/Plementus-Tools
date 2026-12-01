@@ -110,3 +110,60 @@ Not approved. Recorded as a draft only.
 
 ### Final verification — 2026-12-01
 Full Node **3,163/3,163** pass, 0 fail, 0 skipped, 0 cancelled. Browser, all exit 0 / PASS: reviewed runtime gate (shipped build `NOT_ACTIVATED`), reviewed sandbox execution, attempt ledger restart, workspace branch preparation, preparation controller, sandbox submission. The first final run hung in `sandbox-operation-gate.test.mjs`, and the execution browser fixture would have failed the same way: both build the coordinator without an activation, so with the shipped `ACTIVATION = null` they now stop before the gate. Both test fixtures now pass a synthetic activation; production code is unchanged.
+
+## Owner amendment F04.05.03-AMEND-01 — APPROVED and used — 2026-12-01 (Africa/Cairo)
+
+**Approval:** given by the project owner on 2026-12-01, on published HEAD `7176fbf3`; expiry 2026-12-01 23:59 Africa/Cairo. The draft above is approved as written: it replaces the Phase 09.03 R1 §4 / R0-13 independent-human-reviewer requirement for this one sandbox branch only. The owner accepts OS-user file trust (not a cryptographic signature) as the authority basis. Production NO_GO and all unrelated gates (SEC-01, 09.03 repository creation, D-04/B-02) are unchanged.
+
+**Live run:**
+- 12:02: host upgraded; registration unchanged.
+- Pre-run refs: `main` = `0728335…`, destination absent.
+- 12:07:34: authority record written (300 s).
+- The operator pressed Start once. The extension navigated to the branches page, opened the native New branch dialog and entered `plementus-mvp-test01`.
+- The worker returned `BLOCKED` after the durable reservation, before dispatch. **No click was made.**
+- Independent `git ls-remote --heads` at 12:09:45–12:11: only `refs/heads/main` at `072833552870034a3772d58a4ff552868fb1eeab`; `plementus-mvp-test01` absent.
+- Authority revoked at 12:11; `ACTIVATION` restored to `null`; pins refreshed; host re-synced to the repository.
+
+**Outcome:** NO_WRITE, verified. The amendment's single attempt is consumed. The reservation persists in that Brave profile and permanently blocks a second attempt there; it was not reset. The exact block reason was not shown: the popup hid the reason for post-reservation blocks. That is now fixed; the popup shows `(reason)`.
+
+**Verification after restore:** full Node 3,163/3,163 pass (0 fail/skip); all six browser tests exit 0, both with activation set and after restoring null.
+
+**Remaining:** a further attempt needs a new owner decision and a fresh activation. The root cause of the pre-dispatch block is undetermined; candidates are the preparation-verification, button-inspection and 20 s verification-reserve checks.
+
+## Root cause of the 2026-12-01 pre-dispatch block — fixed in fixtures
+
+**Evidence:**
+- The live Brave ledger holds `reservation` and `dispatch` (no `outcome`). So the run passed preparation, button inspection and the 20 s reserve, and stopped in post-claim revalidation.
+- A read-only console probe of the live GitHub dialog matched every element of the button contract: one dialog, heading "Create a branch", text input with the exact name, a single `main` picker, and one enabled `type="button"` "Create new branch" outside any form.
+- 20 live native ref reads through the installed host: 19 OK in 1.1–1.7 s; 1 failed at the reader's 5 s `git ls-remote` limit (`READ_UNAVAILABLE`).
+
+**Cause:** after the dispatch claim the coordinator made exactly one fresh ref read and stopped on any failure. A single transient GitHub latency spike therefore consumed the attempt without clicking.
+
+**Fix (`reviewed-sandbox-execution.mjs`):**
+- Up to two read-only retries, only when no snapshot was received and at least half the 20 s verification reserve remains.
+- A received snapshot showing a different state (e.g. destination already exists) is never retried.
+- Every post-claim stop is now recorded durably as an insert-only `outcome` with its reason. The popup already shows the reason.
+- The click remains single and is never retried.
+
+**Tests:** fixture reproduction of the live failure (fails before the fix, passes after); persistent failure blocks with a durable outcome and no click; full Node 3,165/3,165; six browser tests PASS. The consumed Brave reservation and dispatch claim were preserved; no live attempt was made.
+
+## Owner amendment F04.05.03-AMEND-02 — APPROVED, used, REFS_MATCHED — 2026-12-01 (Africa/Cairo)
+
+**Approval:** given by the owner in chat, "Approve AMEND-02 as proposed".
+- **Scope:** `https-Ali-Muhammed/plementus-mvp-sandbox`, `main` at `072833552870034a3772d58a4ff552868fb1eeab` → `plementus-mvp-test02`, under `F04.05-SANDBOX-APPROVAL-02`. Exactly one attempt; expiry 2026-12-01 23:59.
+- **Terms:** same as AMEND-01 (replaces independent review for this branch only; OS-user trust accepted). Production NO_GO and all unrelated gates unchanged.
+
+**Code for this scope:**
+- `REVIEWED_SCOPE` and the native button guard retargeted to `test02`.
+- The ledger database is now per scope (`plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02`), so the consumed `test01` record stays in Brave untouched and is not reused.
+- `ACTIVATION` set for AMEND-02.
+- Pins refreshed. Full Node 3,166/3,166 and six browser tests PASS (activated). Host upgraded with registration unchanged.
+
+**Live run:**
+- Pre-run, live refs showed only `main` at `0728335…`.
+- 13:06:11: authority written (300 s).
+- The operator pressed Start once. The popup reported `REFS_MATCHED: Exact Git refs matched after dispatch`, and the GitHub branches page shows `plementus-mvp-test02` updated "now", 0 behind / 0 ahead.
+- Independent check at 13:07:16 (`git ls-remote --heads`): `refs/heads/main` and `refs/heads/plementus-mvp-test02`, both at `072833552870034a3772d58a4ff552868fb1eeab`, and no other branches.
+- Authority revoked 13:07. `ACTIVATION` restored to `null`; pins refreshed; full Node 3,166/3,166 and six browser tests PASS (null); host re-synced.
+
+**Result:** M3 live-verified for one sandbox branch. The branch remains in the sandbox; deleting it needs separate authorization. Milestone acceptance is the owner's call.

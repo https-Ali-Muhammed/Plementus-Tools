@@ -13,7 +13,7 @@ export function reviewedSandboxBranchButton(repository, sourceBranch, newBranch,
       const now = Date.now();
       return window.top === window && location.origin === 'https://github.com' &&
         repository === 'https-Ali-Muhammed/plementus-mvp-sandbox' && sourceBranch === 'main' &&
-        newBranch === 'plementus-mvp-test01' && location.pathname === `/${repository}/branches` &&
+        newBranch === 'plementus-mvp-test02' && location.pathname === `/${repository}/branches` &&
         !location.search && !location.hash && Number.isSafeInteger(deadlineEpoch) &&
         deadlineEpoch > now && deadlineEpoch - now <= 15000 && ['inspect', 'dispatch'].includes(mode);
     };

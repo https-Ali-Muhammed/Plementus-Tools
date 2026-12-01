@@ -88,7 +88,7 @@ test('unresolved claim never allows late click',async()=>{
 });
 test('ledger resolves only after strict IndexedDB transaction commit and refuses duplicates',async()=>{
   let tx,req,closed=0;const db={close(){closed++},transaction(store,mode,opts){assert.equal(opts.durability,'strict');tx={objectStore(){return{add(){req={};return req;}}}};return tx;}};
-  const factory={open(name,version){assert.equal(name,'plementus-reviewed-sandbox-execution-v1');const r={result:db};queueMicrotask(()=>r.onsuccess());return r;}};
+  const factory={open(name,version){assert.equal(name,'plementus-reviewed-sandbox-execution-v1-plementus-mvp-test02');const r={result:db};queueMicrotask(()=>r.onsuccess());return r;}};
   const ledger=createReviewedAttemptLedger(factory);let done=false;const p=ledger.add('reservation',{test:true}).then(v=>{done=true;return v;});await new Promise(r=>setImmediate(r));assert.equal(done,false);tx.oncomplete();assert.equal(await p,true);
   const q=ledger.add('reservation',{test:true});await new Promise(r=>setImmediate(r));req.error={name:'ConstraintError'};req.onerror();tx.onabort();assert.equal(await q,false);assert.equal(closed,2);await assert.rejects(ledger.add('reset',{}));
 });
@@ -201,7 +201,9 @@ test('end-to-end fixture: real host authority file, native bridge and service, o
   await rm(file);assert.deepEqual(await setup({nativeTransport:true,hostAuthorityFile:file}).create().status({type:'REVIEWED_SANDBOX_STATUS'},sender),{state:'BLOCKED',reason:'AUTHORIZATION_UNAVAILABLE'});
 });
 test('explicit activation: shipped build is not activated; record must name the activated reference and reviewer',async()=>{
-  assert.equal(ACTIVATION,null);
+  // Shipped value is null, or exactly the recorded owner amendment within its approved window.
+  assert.ok(ACTIVATION===null||(Object.isFrozen(ACTIVATION)&&ACTIVATION.reference==='F04.05.03-AMEND-02'&&
+    ACTIVATION.reviewer==='owner-amendment:F04.05.03-AMEND-02'&&ACTIVATION.expiresAt<=1796162340000));
   const status=async o=>(await setup(o).create().status({type:'REVIEWED_SANDBOX_STATUS'},sender)).reason;
   for(const activation of [null,{reference:'synthetic-review-01',reviewer:'fixture-independent-reviewer',expiresAt:Date.now()-1}]){
     const f=setup({activation});assert.equal((await f.run()).reason,'NOT_ACTIVATED');assert.deepEqual(f.calls,[]);
@@ -219,4 +221,20 @@ test('uncertain reservation fails closed: the worker stays locked and no click f
     assert.equal((await c.run(message,sender)).reason,'ALREADY_ATTEMPTED');
     assert.deepEqual(await c.status({type:'REVIEWED_SANDBOX_STATUS'},sender),{state:'BLOCKED',reason:'ALREADY_ATTEMPTED'});
   }
+});
+test('F04.05.03 live failure: one transient read failure after the dispatch claim is retried read-only, then one click',async()=>{
+  // Reads: 1 preflight, 2 post-claim (fails like the live 5 s reader limit), 3 retry, then postcondition.
+  const f=setup({refs:(heads,n)=>n===2?null:{repository:scope.repository,complete:true,observedAt:Date.now(),heads:structuredClone(heads)}});
+  const r=await f.run();assert.equal(r.state,'REFS_MATCHED');assert.equal(f.clicks,1);
+  assert.equal(f.calls.filter(c=>c==='dispatch').length,1);
+});
+test('persistent post-claim read failure blocks without a click and records the outcome durably',async()=>{
+  const f=setup({refs:(heads,n)=>n===1?{repository:scope.repository,complete:true,observedAt:Date.now(),heads:structuredClone(heads)}:null});
+  const r=await f.run();assert.equal(r.reason,'POST_CLAIM_REVALIDATION_FAILED');assert.equal(f.clicks,0);
+  assert.deepEqual({state:f.ledger.get('outcome')?.state,reason:f.ledger.get('outcome')?.reason},{state:'BLOCKED',reason:'POST_CLAIM_REVALIDATION_FAILED'});
+});
+test('ledger database is bound to the approved scope, so a consumed earlier scope is preserved, not reused',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../src/background/reviewed-attempt-ledger.mjs',import.meta.url),'utf8');
+  assert.equal(source.match(/const dbName='([^']+)'/)[1],`plementus-reviewed-sandbox-execution-v1-${scope.newBranch}`);
 });
