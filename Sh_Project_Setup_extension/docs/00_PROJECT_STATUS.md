@@ -1,5 +1,9 @@
 # Project status
 
+## Current: F04.05.03 automatic sandbox branch creation — 2026-12-01 (Africa/Cairo)
+
+**TECHNICALLY COMPLETE IN FIXTURES; NOT ACTIVATED. Production NO_GO.** Official progress unchanged (owner-supplied): 57/72 micro-phases, 11/20 parent phases, 3/6 functional MVP milestones; automatic branch creation checkpoints 9/12 (not yet stated in earlier docs). Current task F04.05.03. The reviewed coordinator, durable ledger, operation gate, native ref reader, native authority read, installer upgrade path and popup control are implemented and verified with fixtures and isolated browsers. The shipped build has `ACTIVATION = null`, so no authority record can enable a write. The only remaining blocker is the owner's decision on the branch-specific amendment (draft F04.05.03-AMEND-01). Details and evidence: [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md). Sections below are historical.
+
 ## Current BF-09 disposable observer — 2026-11-04 (Africa/Cairo)
 
 **PARTIAL / BLOCKED; BF-09 is non-counted and not accepted.** The owner explicitly authorized the specified disposable experiment, then reported the corrected fresh run’s personal toolbar step unavailable and requested a stop. No synthetic toolbar click or permission override substituted for it.

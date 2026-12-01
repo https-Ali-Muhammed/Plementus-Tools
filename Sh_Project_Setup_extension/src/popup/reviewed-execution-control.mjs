@@ -18,6 +18,9 @@ async function bounded(send,message,limit) {
   finally {clearTimeout(timer);}
 }
 
+// Only these reasons prove no reservation write was started; anything else may be recorded.
+const PRE_RESERVATION=new Set(['NOT_ACTIVATED','OPERATION_CONFLICT','INDEPENDENT_APPROVAL_UNAVAILABLE','PERMISSION_REQUIRED','PREFLIGHT_REFS_MISMATCH']);
+
 // UI sends intent only. The worker owns authority, durable claims and provider verification.
 export function createReviewedExecutionControl({send,isCurrent,render,onStart}) {
   let generation=0, review=null, ready=false, attempted=false;
@@ -37,20 +40,25 @@ export function createReviewedExecutionControl({send,isCurrent,render,onStart}) 
     if(ticket!==generation||attempted)return;
     if(!isCurrent(candidate)){invalidate();return;}
     ready=response?.state==='CONFIGURED'&&response.reason==='AUTHORIZATION_REQUIRED_ON_START';
+    const why={PERMISSION_REQUIRED:'GitHub or Native Messaging access is not granted. Grant it on the reviewed ref-check page.',
+      AUTHORIZATION_UNAVAILABLE:'No valid authority record is installed for this exact operation.',
+      ALREADY_ATTEMPTED:'This worker has already made its attempt.',
+      NOT_ACTIVATED:'Automatic creation is not activated in this build (owner decision pending).'}[response?.reason];
     show(ready?'CONFIGURED':'BLOCKED',ready?'The worker will independently check authorization on Start.':
-      'Automatic creation is unavailable. Trusted authorization or required services are not available.');
+      why||'Automatic creation is unavailable. Trusted authorization or required services are not available.');
   }
   async function start(confirmed) {
     if(confirmed!==true||attempted||!ready||!review||!isCurrent(review))return;
     attempted=true;ready=false;generation++;onStart();
     show('RUNNING','One execution request submitted. Do not retry.');
     let response;
-    try{response=await bounded(send,{type:'REVIEWED_SANDBOX_CREATE',acknowledged:true},40000);}catch{}
+    try{response=await bounded(send,{type:'REVIEWED_SANDBOX_CREATE',acknowledged:true},70000);}catch{}
     if(exactScope(response?.scope)&&response.state==='REFS_MATCHED'&&response.reserved===true&&response.dispatched===true&&
        response.clickConfirmed===true&&response.postcondition==='MATCHED')
       show('REFS_MATCHED','Exact Git refs matched after dispatch. Independent external review remains required.');
     else if(exactScope(response?.scope)&&response.state==='BLOCKED'&&response.dispatched===false&&response.clickConfirmed===false)
-      show('BLOCKED','Worker stopped before dispatch. Do not retry; review the recorded attempt.');
+      show('BLOCKED',response.reserved===false&&PRE_RESERVATION.has(response.reason)?`Stopped before any reservation (${response.reason}); nothing was recorded. Reload the workspace to review again.`:
+        'Worker stopped before dispatch. Do not retry; review the recorded attempt.');
     else show('OUTCOME_UNKNOWN','Outcome unconfirmed. Reconcile independently; do not retry.');
   }
   return Object.freeze({inspect,invalidate,start});

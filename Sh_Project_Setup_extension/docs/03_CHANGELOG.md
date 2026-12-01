@@ -1,5 +1,9 @@
 # Project changelog
 
+## 2026-12-01: F04.05.03 reviewed sandbox branch creation completed in fixtures; activation pending
+
+Worker-owned native authority read on the existing main host (OS-user file trust, bounded nonblocking read, revocation per call); `status()` performs a real authority and permission check; GitHub grant checked before the durable reservation; uncertain reservations keep the worker locked; read-only postcondition polling after one confirmed click; 60 s run budget with a 20 s verification reserve; explicit `ACTIVATION` constant (null in this build); installer upgrade, authority write/revoke and refreshed fingerprints; popup reasons. Earlier entries for 2026-11-05 to 2026-11-29 (F04 series) were not recorded here; see the [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md). No live write, commit or push. Production NO_GO.
+
 ## 2026-11-04: BF-09 disposable Chrome observer; partial evidence, blocked completion
 
 Created only [standalone harness](../test/browser-first-observer-browser.mjs) and [report](Phases/phase07/PHASE_07_BROWSER_FIRST_OBSERVER_SPIKE.md); inserted records into Phase 07, status, this changelog, evidence, blockers and handoff: **eight authored paths, two new/six modified**. No existing source/manifest/worker/popup/BF-07/fixture/dependency/contract/policy edit.

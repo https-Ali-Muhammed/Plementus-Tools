@@ -1,5 +1,6 @@
 const read=document.getElementById('read'), revoke=document.getElementById('revoke'), result=document.getElementById('result');
-const permission={permissions:['nativeMessaging']};
+// Both grants the reviewed Start path needs; requested here because Start is only enabled once they exist.
+const permission={permissions:['nativeMessaging'],origins:['https://github.com/*']};
 function display(value){result.textContent=JSON.stringify(value,null,2);}
 read.addEventListener('click',async()=>{
   read.disabled=revoke.disabled=true;

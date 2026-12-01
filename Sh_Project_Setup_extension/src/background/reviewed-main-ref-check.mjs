@@ -1,4 +1,4 @@
-import { createReviewedNativeRefBridge, MAIN_NATIVE_HOST } from './reviewed-native-ref-bridge.mjs';
+import { createReviewedNativeRefBridge, createReviewedNativeAuthorityReader, MAIN_NATIVE_HOST } from './reviewed-native-ref-bridge.mjs';
 import { REVIEWED_SCOPE } from './reviewed-sandbox-execution.mjs';
 
 // Worker-owned read service shared by diagnostics and the reviewed coordinator.
@@ -20,7 +20,20 @@ export function createMainRefReadService(api) {
     } catch {return denied('READ_UNAVAILABLE');}
     finally {busy=false;}
   }
-  return Object.freeze({check,async readRefs(repository){
+  const readAuthority = createReviewedNativeAuthorityReader({runtime:api.runtime});
+  // Coordinator `authorize` dependency. Shares the busy slot so authority and ref
+  // reads never overlap; the caller's scope must be the exact frozen object.
+  async function authorize(scope) {
+    if(scope!==REVIEWED_SCOPE || busy)return null;
+    busy=true;
+    try {
+      if(await api.permissions.contains({permissions:['nativeMessaging']})!==true)return null;
+      const value=await readAuthority();
+      return value && await api.permissions.contains({permissions:['nativeMessaging']})===true ? value : null;
+    } catch {return null;}
+    finally {busy=false;}
+  }
+  return Object.freeze({check,authorize,async readRefs(repository){
     const result=await check(repository);
     return result.ok===true?result.snapshot:null;
   }});

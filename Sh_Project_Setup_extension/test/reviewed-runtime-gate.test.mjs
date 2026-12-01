@@ -15,7 +15,8 @@ async function boot(t, { checkpoint = false } = {}) {
   const fail=name=>(...args)=>{effects.push(name);throw Error(`unexpected ${name}`);};
   const chrome={runtime:{id:sender.id,getURL:p=>`${origin}/${p}`,onMessage:{addListener:fn=>listeners.push(fn)},onInstalled:{addListener(){}},sendNativeMessage:fail('runtime.sendNativeMessage')},
     storage:{session:{setAccessLevel:async()=>sessionCalls.push('access'),get:async k=>{sessionCalls.push(`get:${k}`);return {};},set:fail('session.set')}},
-    permissions:{contains:checkpoint?async()=>true:fail('permissions.contains'),request:fail('permissions.request')},
+    // nativeMessaging is not granted, so the wired authority read must stop before any native call.
+    permissions:{contains:async()=>checkpoint,request:fail('permissions.request')},
     tabs:{create:fail('tabs.create'),get:fail('tabs.get')},scripting:{executeScript:fail('script')}};
   Object.defineProperty(globalThis,'chrome',{value:chrome,writable:true,configurable:true});
   const idb=checkpoint?{
@@ -24,7 +25,7 @@ async function boot(t, { checkpoint = false } = {}) {
       assert.equal(mode,'readonly');const tx={objectStore(){return {count(){return {result:1};}}}};
       queueMicrotask(()=>tx.oncomplete());return tx;
     }};const request={result:db};queueMicrotask(()=>request.onsuccess());return request;},
-  }:{open:fail('indexedDB.open'),databases:fail('indexedDB.databases')};
+  }:{open:fail('indexedDB.open'),databases:async()=>[]};
   Object.defineProperty(globalThis,'indexedDB',{value:idb,configurable:true});
   t.after(()=>{for(const [key,old] of [['chrome',originalChrome],['indexedDB',originalIDB]]){
     if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];
@@ -47,10 +48,10 @@ function blocked(result,reason){
   assert.equal(result.clickConfirmed,false);assert.equal(result.postcondition,'NOT_CHECKED');
 }
 
-test('installed worker routes exact reviewed request and fails closed with missing trusted authorization (native reader wired)',async t=>{
-  const f=await boot(t),before=[...f.sessionCalls];
-  blocked(await f.send(request),'TRUSTED_SERVICES_UNAVAILABLE');
-  assert.deepEqual(f.effects,[]);assert.deepEqual(f.sessionCalls,before);
+test('installed worker routes exact reviewed request and fails closed without a native authority record',async t=>{
+  const f=await boot(t),before=f.sessionCalls.length;
+  blocked(await f.send(request),'NOT_ACTIVATED');
+  assert.deepEqual(f.effects,[]);assert.ok(f.sessionCalls.slice(before).every(c=>c.startsWith('get:')));
 });
 test('installed worker refuses caller-supplied authority, refs, target, or bypass fields',async t=>{
   const f=await boot(t);
@@ -66,7 +67,7 @@ test('installed worker refuses content scripts, subframes, incognito and non-wor
 });
 test('concurrent gated requests never reserve an attempt or change preparation state',async t=>{
   const f=await boot(t);
-  for(const result of await Promise.all(Array.from({length:10},()=>f.send(request))))blocked(result,'TRUSTED_SERVICES_UNAVAILABLE');
+  for(const result of await Promise.all(Array.from({length:10},()=>f.send(request))))assert.ok(['NOT_ACTIVATED'].includes(result.reason)),blocked(result,result.reason);
   assert.deepEqual(await f.send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
   assert.deepEqual(f.effects,[]);
 });
@@ -83,14 +84,14 @@ test('installed ordinary route cannot admit a new preparation after a durable re
   const start={type:'SANDBOX_PREPARATION_START',operationId:'123e4567-e89b-42d3-a456-426614174000',repository:'fixture-owner/disposable-repo',sourceBranch:'main',newBranch:'plementus-mvp-check',acknowledged:true};
   assert.deepEqual(await f.send(start),{ok:false,reason:'OPERATION_CONFLICT'});
   assert.deepEqual(await f.send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
-  blocked(await f.send(request),'TRUSTED_SERVICES_UNAVAILABLE');
+  blocked(await f.send(request),'NOT_ACTIVATED');
   assert.deepEqual(f.effects,[]);
 });
 
 test('installed worker reports reviewed control unavailable without touching provider or ledger',async t=>{
   const f=await boot(t), before=[...f.sessionCalls];
   assert.deepEqual(await f.send({type:'REVIEWED_SANDBOX_STATUS'}),
-    {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'});
+    {state:'BLOCKED',reason:'NOT_ACTIVATED'});
   assert.deepEqual(f.effects,[]);
   assert.deepEqual(f.sessionCalls,before);
 });

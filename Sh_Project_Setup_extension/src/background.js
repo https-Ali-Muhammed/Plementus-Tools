@@ -13,15 +13,15 @@ const operationGate = createSandboxOperationGate({
   hasReviewedCheckpoint: ledger.hasCheckpoint,
 });
 const sandboxPreparation = createSandboxPreparationController(chrome, undefined, {operationGate});
-// The reviewed native ref service is now wired, but the installed route still
-// has no trusted authorization provider. It must fail closed before any read,
-// reservation, permission check, navigation or injection. A future reviewed
-// activation must supply authority. The shared gate serializes ordinary
-// preparation and reviewed execution. Messages cannot provide either service or choose timing profiles.
+// Authority and refs both come from the worker-owned native host; without a
+// valid host record the route fails closed before any reservation. The shared
+// gate serializes ordinary preparation and reviewed execution. Messages cannot
+// provide either service or choose timing profiles.
 const reviewedExecution = createReviewedSandboxExecution({
   api: chrome,
   ledger,
   operationGate,
+  authorize: refService.authorize,
   readRefs: refService.readRefs,
   refReadProfile: NATIVE_REF_READ_CANDIDATE,
 });
@@ -32,7 +32,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === "REVIEWED_SANDBOX_STATUS") {
-    sendResponse(reviewedExecution.status(message, sender));
+    void reviewedExecution.status(message, sender).then(sendResponse, () =>
+      sendResponse({state:"BLOCKED", reason:"AUTHORIZATION_UNAVAILABLE"}));
     return true;
   }
   if (message?.type === "REVIEWED_SANDBOX_CREATE") {

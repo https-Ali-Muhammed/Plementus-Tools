@@ -2,9 +2,8 @@ import { createSandboxPreparationController, RECORD_KEY } from './sandbox-prepar
 import { prepareWorkspaceBranch, verifyPreparedNativeBranchForm } from '../popup/workspace-branch-preparation.mjs';
 import { reviewedSandboxBranchButton } from '../github/reviewed-sandbox-submission.mjs';
 
-// Reviewed coordinator. The installed worker has the independent ref reader but
-// no trusted authority provider. Neither the workspace, DOM, nor a stored
-// approval string is authority.
+// Reviewed coordinator. Authority comes only from the worker-owned native
+// authority read. Neither the workspace, DOM, nor a stored approval string is authority.
 export const REVIEWED_SCOPE = Object.freeze({
   repository: 'https-Ali-Muhammed/plementus-mvp-sandbox', sourceBranch: 'main',
   newBranch: 'plementus-mvp-test01', sourceSha: '072833552870034a3772d58a4ff552868fb1eeab',
@@ -18,10 +17,22 @@ const timeout = Symbol('timeout');
 // A longer acquisition window is not a refresh of provider observation time.
 // The installed worker selects this profile but remains gated.
 export const NATIVE_REF_READ_CANDIDATE = 'native-read-candidate-v1';
+// Explicit activation, changed only by a reviewed code change after a recorded owner
+// decision. null = not activated: no authority record (OS-user trust) can enable a write.
+// Shape: {reference, reviewer, expiresAt}; an authority record must name both exactly.
+export const ACTIVATION = null;
+export function activated(activation, value, now) {
+  return !!activation && Number.isSafeInteger(activation.expiresAt) && now < activation.expiresAt &&
+    (value === undefined || (value?.securityApprovalReference === activation.reference && value?.reviewer === activation.reviewer));
+}
 const NATIVE_READ_WAIT_MS = 7000;
 const NATIVE_RECEIPT_AGE_MS = 6500;
 const NATIVE_TOTAL_AGE_MS = 8500;
 const POST_RECEIPT_MS = 2000;
+// Run budget, time kept for click + independent verification, and read-only poll spacing.
+const RUN_MS = 60000;
+const POST_DISPATCH_RESERVE_MS = 20000;
+const POLL_MS = 500;
 const exact = (obj, keys) => obj && Object.getPrototypeOf(obj) === Object.prototype &&
   Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj,k));
 function trusted(api,sender) {
@@ -32,7 +43,7 @@ function trusted(api,sender) {
       sender.frameId === 0 && Number.isInteger(sender.tab?.id) && sender.tab.id >= 0 && sender.tab.incognito === false;
   } catch { return false; }
 }
-function approvalMatches(value, now) {
+export function approvalMatches(value, now) {
   // These fields are returned by the *trusted authority dependency*, never by UI.
   return exact(value,['scope','securityApprovalReference','operator','reviewer','expiresAt']) &&
     exact(value.scope,Object.keys(REVIEWED_SCOPE)) && Object.entries(REVIEWED_SCOPE).every(([k,v])=>value.scope[k]===v) &&
@@ -57,17 +68,27 @@ function snapshotMatches(value, after, now, maxAge=2000) {
  * use synthetic implementations of both. Do not wire synthetic services live.
  * ledger.add must be atomic insert-if-absent, true only after durable commit.
  */
-export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,waitMs=2000,refReadProfile,operationGate}={}) {
+export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,waitMs=2000,refReadProfile,operationGate,activation=ACTIVATION}={}) {
   const nativeRead = refReadProfile === NATIVE_REF_READ_CANDIDATE;
   let used=false;
   const wait = Number.isFinite(waitMs) ? Math.max(1,Math.min(2000,waitMs)) : 2000;
-  return Object.freeze({status(message,sender) {
+  return Object.freeze({async status(message,sender) {
     if (!trusted(api,sender) || !exact(message,['type']) || message.type!=='REVIEWED_SANDBOX_STATUS')
       return {state:'BLOCKED',reason:'INVALID_REQUEST'};
-    return typeof authorize==='function' && typeof readRefs==='function' && typeof ledger?.add==='function' &&
-      (refReadProfile===undefined || nativeRead)
-      ? {state:'CONFIGURED',reason:'AUTHORIZATION_REQUIRED_ON_START'}
-      : {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'};
+    if (typeof authorize!=='function' || typeof readRefs!=='function' || typeof ledger?.add!=='function' ||
+      (refReadProfile!==undefined && !nativeRead)) return {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'};
+    // Never query authority during or after this instance's attempt: it would compete for the native slot.
+    if (!activated(activation,undefined,Date.now())) return {state:'BLOCKED',reason:'NOT_ACTIVATED'};
+    if (used) return {state:'BLOCKED',reason:'ALREADY_ATTEMPTED'};
+    let granted=false;
+    try { granted=await api.permissions.contains(origin)===true; } catch {}
+    if (!granted) return {state:'BLOCKED',reason:'PERMISSION_REQUIRED'};
+    let timer, value;
+    try { value=await Promise.race([Promise.resolve().then(()=>authorize(REVIEWED_SCOPE,sender)),
+      new Promise(r=>{timer=setTimeout(()=>r(timeout),wait);})]); } catch {} finally {clearTimeout(timer);}
+    // Read-only preview; run() still re-authorizes before and after every durable claim.
+    return approvalMatches(value,Date.now())&&activated(activation,value,Date.now()) ? {state:'CONFIGURED',reason:'AUTHORIZATION_REQUIRED_ON_START'}
+      : {state:'BLOCKED',reason:'AUTHORIZATION_UNAVAILABLE'};
   },async run(message,sender) {
     let reserved=false, dispatched=false, clickConfirmed=false, postcondition='NOT_CHECKED', finished=false;
     const report=(state,reason)=>Object.freeze({state,reason,scope:REVIEWED_SCOPE,reserved,dispatched,clickConfirmed,postcondition});
@@ -77,11 +98,13 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
     if (refReadProfile !== undefined && !nativeRead) return report('BLOCKED','INVALID_TIMING_PROFILE');
     if (typeof authorize!=='function'||typeof readRefs!=='function'||typeof ledger?.add!=='function')
       return report('BLOCKED','TRUSTED_SERVICES_UNAVAILABLE');
+    if (!activated(activation,undefined,Date.now())) return report('BLOCKED','NOT_ACTIVATED');
     used=true;
-    const deadline=performance.now()+35000;
+    const deadline=performance.now()+RUN_MS;
     const remaining=()=>deadline-performance.now();
     let approval;
-    const current=()=>!finished && remaining()>0 && !!approval && Date.now()<approval.expiresAt;
+    const current=()=>!finished && remaining()>0 && !!approval && Date.now()<approval.expiresAt && activated(activation,approval,Date.now());
+    let reservationTried=false;
     async function bounded(call, limit=wait) {
       const ms=Math.min(limit,remaining()); if(ms<=0)return timeout;
       let timer;
@@ -122,11 +145,14 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
       }
       if(remaining()<=0)return report('BLOCKED','DEADLINE_EXPIRED');
       const decision=await bounded(()=>authorize(REVIEWED_SCOPE,sender));
-      if(!approvalMatches(decision,Date.now()))return report('BLOCKED','INDEPENDENT_APPROVAL_UNAVAILABLE');
+      if(!approvalMatches(decision,Date.now())||!activated(activation,decision,Date.now()))return report('BLOCKED','INDEPENDENT_APPROVAL_UNAVAILABLE');
       approval=Object.freeze({...decision,scope:REVIEWED_SCOPE});
+      // Checked before the reservation so a missing grant never consumes the one attempt.
+      if(await bounded(()=>api.permissions.contains(origin))!==true||!current())return report('BLOCKED','PERMISSION_REQUIRED');
       if(!await refs(false)||!current())return report('BLOCKED','PREFLIGHT_REFS_MISMATCH');
       const operationId=crypto.randomUUID();
       const claim=Object.freeze({operationId,scope:REVIEWED_SCOPE,securityApprovalReference:approval.securityApprovalReference});
+      reservationTried=true;
       const reservation=await bounded(()=>ledger.add('reservation',claim));
       if(reservation!==true)return report('BLOCKED',reservation===false?'RESERVATION_CONFLICT':'RESERVATION_UNCONFIRMED');
       reserved=true;
@@ -178,6 +204,7 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
         return resultFor(await bounded(()=>api.scripting.executeScript({target,func:reviewedSandboxBranchButton,args:[...args,epoch,'inspect']})))==='READY'&&current();
       };
       if(!await inspect())return report('BLOCKED','NATIVE_BUTTON_NOT_VERIFIED');
+      if(remaining()<POST_DISPATCH_RESERVE_MS)return report('BLOCKED','DEADLINE_EXPIRED');
       if(await bounded(()=>ledger.add('dispatch',claim))!==true)return report('BLOCKED','DISPATCH_CLAIM_UNCONFIRMED');
       // Fresh provider reads and approval checks after the durable claim. All
       // asynchronous checks precede the document-bound synchronous DOM guard.
@@ -193,12 +220,22 @@ export function createReviewedSandboxExecution({api,ledger,authorize,readRefs,wa
       });}catch{/* provider outcome unknown */}
       if(!dispatched)return report('BLOCKED','DEADLINE_EXPIRED');
       clickConfirmed=resultFor(click)==='CLICK_DISPATCHED';
-      try{postcondition=await refs(true)?'MATCHED':'NOT_CONFIRMED';}catch{postcondition='NOT_CONFIRMED';}
+      try{
+        let matched=await refs(true);
+        // Read-only polling only (never a second click): GitHub refs can lag the click.
+        // Bounded window; stops early enough to leave `wait` for the durable outcome record.
+        const until=performance.now()+9*wait;
+        while(!matched&&clickConfirmed&&performance.now()<until&&remaining()>wait+POLL_MS+(nativeRead?NATIVE_READ_WAIT_MS:wait)){
+          await new Promise(r=>setTimeout(r,POLL_MS));matched=await refs(true);
+        }
+        postcondition=matched?'MATCHED':'NOT_CONFIRMED';
+      }catch{postcondition='NOT_CONFIRMED';}
       const result=clickConfirmed&&postcondition==='MATCHED'?report('REFS_MATCHED','INDEPENDENT_REF_POSTCONDITION'):report('OUTCOME_UNKNOWN','RECONCILIATION_REQUIRED');
       if(await bounded(()=>ledger.add('outcome',Object.freeze({...claim,state:result.state,clickConfirmed,postcondition})))!==true)
         return report('OUTCOME_UNKNOWN','OUTCOME_PERSISTENCE_UNCONFIRMED');
       return result;
-    } catch {return report(dispatched?'OUTCOME_UNKNOWN':'BLOCKED',dispatched?'RECONCILIATION_REQUIRED':'PRE_DISPATCH_FAILURE');}
-    finally{finished=true;release?.();}
+    } catch {return report(dispatched?'OUTCOME_UNKNOWN':'BLOCKED',dispatched?'RECONCILIATION_REQUIRED':reservationTried&&!reserved?'RESERVATION_UNCONFIRMED':'PRE_DISPATCH_FAILURE');}
+    // Unlock only if no reservation write was ever started; an unconfirmed one may have committed.
+    finally{finished=true;release?.();if(!reservationTried)used=false;}
   }});
 }

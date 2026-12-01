@@ -27,7 +27,7 @@ try {
   const send=m=>page.evaluate(message=>chrome.runtime.sendMessage(message),m);
   assert.deepEqual(await send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
   assert.deepEqual(await send({type:'REVIEWED_SANDBOX_STATUS'}),
-    {state:'BLOCKED',reason:'TRUSTED_SERVICES_UNAVAILABLE'});
+    {state:'BLOCKED',reason:'NOT_ACTIVATED'});
   assert.equal(await page.locator('#reviewed-execution-panel').isHidden(),true);
   await page.locator('#customer-name').fill('Disposable test');
   await page.locator('#subscription').selectOption('customer');
@@ -56,19 +56,20 @@ try {
     assert.equal(result.reserved,false);assert.equal(result.dispatched,false);
     assert.equal(result.clickConfirmed,false);assert.equal(result.postcondition,'NOT_CHECKED');
   };
-  check(await send(request),'TRUSTED_SERVICES_UNAVAILABLE');
+  // Forged and wrong-sender requests first: after an attempt every request reports ALREADY_ATTEMPTED.
   check(await send({...request,securityApprovalReference:'fabricated'}),'INVALID_REQUEST');
   check(await send({...request,refs:[]}), 'INVALID_REQUEST');
-  for(const result of await page.evaluate(message=>Promise.all(Array.from({length:10},()=>chrome.runtime.sendMessage(message))),request))
-    check(result,'TRUSTED_SERVICES_UNAVAILABLE');
   const popup=await context.newPage();
   await popup.goto(`chrome-extension://${id}/src/popup/popup.html`,{timeout:10000});
   check(await popup.evaluate(m=>chrome.runtime.sendMessage(m),request),'INVALID_REQUEST');
+  check(await send(request),'NOT_ACTIVATED');
+  for(const result of await page.evaluate(message=>Promise.all(Array.from({length:10},()=>chrome.runtime.sendMessage(message))),request))
+    check(result,['NOT_ACTIVATED'].includes(result.reason)?result.reason:'unexpected');
   assert.deepEqual(await inspect(),before);
   assert.deepEqual(await send({type:'SANDBOX_PREPARATION_STATUS'}),{ok:true,record:null});
   assert.ok(context.pages().every(p=>!/^https?:/.test(p.url())));
   assert.equal(external,0);
-  console.log('PASS: actual unpacked worker; exact workspace requests blocked, fake evidence and popup refused, 10 concurrent requests refused, ordinary preparation status unchanged, no ledger database or GitHub tab, zero intercepted external page requests.');
+  console.log('PASS: actual unpacked worker; exact workspace requests blocked without native authority, fake evidence and popup refused, 10 concurrent requests refused, ordinary preparation status unchanged, no ledger database or GitHub tab, zero intercepted external page requests.');
 }finally{
   if(context)await context.close();
   await rm(profile,{recursive:true,force:true});

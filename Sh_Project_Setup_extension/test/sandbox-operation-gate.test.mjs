@@ -18,7 +18,9 @@ function fixture({session={},hasReviewedCheckpoint=async()=>false,execute=async(
   const gate=createSandboxOperationGate({ordinaryIdle:async s=>isPreparationIdle(await ordinary.handle(status,s)),hasReviewedCheckpoint,waitMs});
   const ordinary=createSandboxPreparationController(api,async options=>{calls.push('prepare');return execute(options);},{operationGate:gate,waitMs});
   const reviewed=()=>createReviewedSandboxExecution({api,operationGate:gate,authorize:async()=>{calls.push('authorize');return authorize();},
-    readRefs:async()=>{calls.push('refs');return null;},ledger:{add:async()=>{calls.push('ledger.add');return false;}},waitMs});
+    readRefs:async()=>{calls.push('refs');return null;},ledger:{add:async()=>{calls.push('ledger.add');return false;}},waitMs,
+    // Synthetic fixture activation; the shipped ACTIVATION is null.
+    activation:{reference:'fixture',reviewer:'fixture',expiresAt:Date.now()+3600000}});
   return {gate,ordinary,reviewed,calls,session};
 }
 

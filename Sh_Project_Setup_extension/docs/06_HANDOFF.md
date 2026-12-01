@@ -1,5 +1,9 @@
 # Project handoff
 
+## Current handoff: F04.05.03 — 2026-12-01 (Africa/Cairo)
+
+Branch `feature/sh-project-setup-extension-clean`, base HEAD `2622ec14`; changes uncommitted pending final review. Read the [F04.05.03 assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md) first: it holds the implementation summary, test evidence, the draft amendment and the exact activation and execution steps. Next action is the owner decision; after that: set `ACTIVATION`, refresh installer pins, rerun tests, upgrade the host, execute once. Sections below are historical.
+
 ## Current handoff: BF-09 partial disposable observer — 2026-11-04 (Africa/Cairo)
 
 **PARTIAL / BLOCKED; BF-09 is non-counted and not accepted.** The owner explicitly authorized the specified disposable experiment, then reported the corrected fresh run’s personal toolbar step unavailable and requested a stop. No synthetic toolbar click or permission override substituted for it.

@@ -1,10 +1,34 @@
-// Unregistered read-only Native Messaging candidate for Linux. No write,
-// credential API, arbitrary command, URL, file path or authority endpoint.
+// Read-only Native Messaging host for Linux. No write, credential API,
+// arbitrary command, URL or caller-chosen path. The authority read trusts the
+// OS user only (file owner and mode); it is not a cryptographic signature.
 import { endianness } from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { constants } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createReviewedGitRefReader } from './reviewed-git-ref-reader.mjs';
 import { REVIEWED_SCOPE } from '../src/background/reviewed-sandbox-execution.mjs';
-import { validRequest, validSnapshot } from '../src/background/reviewed-native-ref-bridge.mjs';
+import { validRequest, validSnapshot, validAuthorityRequest, validAuthority } from '../src/background/reviewed-native-ref-bridge.mjs';
+// Installed layout: ROOT/host/tools/<this file>, so the record is ROOT/authority.json.
+const CAP_FILE=2048;
+export const AUTHORITY_FILE=fileURLToPath(new URL('../../authority.json',import.meta.url));
+async function revoked(file){
+  try{await lstat(file+'.revoked');return true;}catch(e){return e?.code!=='ENOENT';}
+}
+// Absent file or a sibling `.revoked` marker means revoked; checked on every call.
+export async function readAuthorityFile(file=AUTHORITY_FILE,now=Date.now){
+  if(await revoked(file))return null;
+  // O_NONBLOCK: a FIFO or device must be rejected, never waited on. Read is capped at CAP_FILE+1.
+  const handle=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  let value;
+  try{
+    const st=await handle.stat();
+    if(!st.isFile()||st.uid!==process.getuid()||(st.mode&0o077)!==0||st.size<1||st.size>CAP_FILE)return null;
+    const buffer=Buffer.alloc(CAP_FILE+1), {bytesRead}=await handle.read(buffer,0,CAP_FILE+1,0);
+    if(bytesRead!==st.size)return null;
+    value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,bytesRead)));
+  }finally{await handle.close();}
+  return !await revoked(file)&&validAuthority(value,now())?value:null;
+}
 const CAP=512;
 const LE=endianness()==='LE';
 const fail=reason=>({ok:false,reason});
@@ -39,7 +63,13 @@ export function readOne(input,waitMs=1500){
     input.on('data',data);input.once('end',end);input.once('error',end);
   });
 }
-export async function handleRequest(request,reader){
+export async function handleRequest(request,reader,authority=readAuthorityFile){
+  if(validAuthorityRequest(request)){
+    try{
+      const value=await authority();
+      return value?{ok:true,nonce:request.nonce,authority:value}:fail('AUTHORITY_UNAVAILABLE');
+    }catch{return fail('AUTHORITY_UNAVAILABLE');}
+  }
   if(!validRequest(request))return fail('INVALID_REQUEST');
   try{
     const response=await reader(REVIEWED_SCOPE.repository);

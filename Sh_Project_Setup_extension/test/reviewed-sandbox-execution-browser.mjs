@@ -33,7 +33,9 @@ try{
     if(result==='CLICK_DISPATCHED')await page.evaluate(()=>window.providerResult);
     return [{frameId:0,documentId:'fixture-doc',result}];
   }}};
-  const make=(readRefs=async repository=>({repository,complete:true,observedAt:Date.now(),heads:structuredClone(heads)}))=>createReviewedSandboxExecution({api,ledger,authorize:async()=>decision,readRefs});
+  const make=(readRefs=async repository=>({repository,complete:true,observedAt:Date.now(),heads:structuredClone(heads)}))=>createReviewedSandboxExecution({api,ledger,authorize:async()=>decision,readRefs,
+    // Synthetic fixture activation; the shipped ACTIVATION is null.
+    activation:{reference:decision.securityApprovalReference,reviewer:decision.reviewer,expiresAt:Date.now()+3600000}});
   const result=await make().run(message,sender);assert.equal(result.state,'REFS_MATCHED');assert.equal(result.clickConfirmed,true);assert.equal(navigations,1);assert.equal(clicks,1);
   assert.equal(calls.filter(x=>x==='reviewedSandboxBranchButton').length,2);
   const replay=await make(async repository=>({repository,complete:true,observedAt:Date.now(),heads:[source]})).run(message,sender);assert.equal(replay.reason,'RESERVATION_CONFLICT');assert.equal(clicks,1);assert.equal(navigations,1);assert.equal(external,0);

@@ -1,6 +1,6 @@
 // Candidate transport only. Not imported by the installed worker. Transport
 // budget is NOT the coordinator's independent evidence/freshness policy.
-import { REVIEWED_SCOPE } from './reviewed-sandbox-execution.mjs';
+import { REVIEWED_SCOPE, approvalMatches } from './reviewed-sandbox-execution.mjs';
 export const NATIVE_HOST = 'com.plementus.reviewed_git_refs';
 export const MAIN_NATIVE_HOST = 'com.plementus.reviewed_git_refs_main';
 export const READ_KIND = 'READ_REVIEWED_GIT_REFS_V1';
@@ -12,6 +12,12 @@ const exact = (v,keys) => v !== null && typeof v === 'object' && Object.getProto
   Reflect.ownKeys(v).length === keys.length && keys.every(k => Object.hasOwn(v,k) && Object.hasOwn(Object.getOwnPropertyDescriptor(v,k),'value'));
 export const validNonce = v => typeof v === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
 export const validRequest = v => exact(v,['kind','nonce']) && v.kind===READ_KIND && validNonce(v.nonce);
+// Authority read: same host, closed kind, no caller input beyond the nonce.
+export const AUTHORITY_KIND = 'READ_SANDBOX_AUTHORITY_V1';
+export const AUTHORITY_MS = 2000;
+export const validAuthorityRequest = v => exact(v,['kind','nonce']) && v.kind===AUTHORITY_KIND && validNonce(v.nonce);
+export const validAuthority = (a,now) => exact(a,['scope','securityApprovalReference','operator','reviewer','expiresAt']) &&
+  exact(a.scope,Object.keys(REVIEWED_SCOPE)) && approvalMatches(a,now);
 export function validSnapshot(s) {
   if (!exact(s,['repository','complete','observedAt','heads']) || s.repository!==repo || s.complete!==true ||
       !Number.isSafeInteger(s.observedAt) || s.observedAt<0 || !Array.isArray(s.heads) || s.heads.length<1 || s.heads.length>2) return false;
@@ -46,6 +52,30 @@ export function createReviewedNativeRefBridge({runtime, wall=Date.now, monotonic
       const s=response.snapshot;
       return {repository:s.repository,complete:true,observedAt:s.observedAt,heads:s.heads.map(h=>({ref:h.ref,sha:h.sha}))};
     } catch {uncertain=true;return null;}
+    finally {clearTimeout(timer);busy=false;}
+  };
+}
+// Returns the host's record unchanged in value, so expiresAt is stable across the
+// coordinator's three authorization calls. Revocation is enforced by the host per call.
+export function createReviewedNativeAuthorityReader({runtime, wall=Date.now, nonce=()=>crypto.randomUUID(), waitMs=AUTHORITY_MS, host=MAIN_NATIVE_HOST}={}) {
+  let busy=false;
+  const budget=Number.isFinite(waitMs)?Math.max(1,Math.min(AUTHORITY_MS,waitMs)):AUTHORITY_MS;
+  return async () => {
+    if (host!==MAIN_NATIVE_HOST || busy || typeof runtime?.sendNativeMessage!=='function') return null;
+    busy=true; let timer;
+    try {
+      const id=nonce();
+      if(!validNonce(id))return null;
+      const expired=Symbol('expired');
+      const response=await Promise.race([
+        Promise.resolve().then(()=>runtime.sendNativeMessage(host,{kind:AUTHORITY_KIND,nonce:id})),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(expired),budget);})
+      ]);
+      if(response===expired || !exact(response,['ok','nonce','authority']) || response.ok!==true || response.nonce!==id ||
+         !validAuthority(response.authority,wall())) return null;
+      const a=response.authority;
+      return {scope:{...REVIEWED_SCOPE},securityApprovalReference:a.securityApprovalReference,operator:a.operator,reviewer:a.reviewer,expiresAt:a.expiresAt};
+    } catch {return null;}
     finally {clearTimeout(timer);busy=false;}
   };
 }

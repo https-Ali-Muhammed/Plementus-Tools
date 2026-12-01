@@ -1,5 +1,15 @@
 # Blockers and decisions
 
+## Current: F04.05.03 activation decision — 2026-12-01 (Africa/Cairo)
+
+| Item | State | Required to close |
+|---|---|---|
+| Independent security review for the one sandbox branch write | **OPEN / OWNER DECISION** | Owner signs draft amendment F04.05.03-AMEND-01 (below in the [assessment](F04_05_03_FINAL_ACTIVATION_ASSESSMENT.md#draft-owner-amendment-f040503-amend-01--pending)) **or** designates an independent human reviewer; then a reviewed code change sets `ACTIVATION`. |
+| Technical implementation | CLOSED in fixtures | — |
+| Live outcome | NOT RUN | One authorized attempt, independently verified; never retried if uncertain. |
+
+Production NO_GO and all unrelated security gates (SEC-01, Phase 09.03 repository creation, GitHub authentication D-04/B-02) are unchanged. Sections below are historical.
+
 ## BF-09 partial observer evidence and blocked retest — 2026-11-04 (Africa/Cairo)
 
 **PARTIAL / BLOCKED; BF-09 is non-counted and not accepted.** The owner explicitly authorized the specified disposable experiment, then reported the corrected fresh run’s personal toolbar step unavailable and requested a stop. No synthetic toolbar click or permission override substituted for it.
